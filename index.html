@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
+<title>Получение ключа</title>
+<style>
+  :root{
+    --bg:#04070a;
+    --bg-2:#070c0f;
+    --panel: rgba(12, 22, 20, 0.55);
+    --panel-border: rgba(57, 255, 141, 0.18);
+    --green: #39ff8e;
+    --green-dim: #1c8a53;
+    --green-deep: #0a2c1e;
+    --text: #e7f3ee;
+    --muted: #7d968c;
+    --danger: #ff5f6b;
+  }
+
+  *{ box-sizing: border-box; }
+
+  html,body{
+    margin:0;
+    padding:0;
+    height:100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+    overflow-x:hidden;
+  }
+
+  body{
+    min-height:100vh;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    position:relative;
+    padding: 32px 18px;
+  }
+
+  /* ---------- фон ---------- */
+
+  #bg-canvas{
+    position:fixed;
+    inset:0;
+    z-index:0;
+    display:block;
+  }
+
+  .glow{
+    position:fixed;
+    border-radius:50%;
+    filter: blur(120px);
+    opacity:0.35;
+    z-index:0;
+    pointer-events:none;
+  }
+  .glow-a{
+    width:520px; height:520px;
+    background: var(--green);
+    top:-160px; left:-160px;
+    animation: drift-a 18s ease-in-out infinite;
+  }
+  .glow-b{
+    width:460px; height:460px;
+    background:#0aff9d;
+    bottom:-180px; right:-140px;
+    opacity:0.22;
+    animation: drift-b 22s ease-in-out infinite;
+  }
+
+  @keyframes drift-a{
+    0%,100%{ transform: translate(0,0); }
+    50%{ transform: translate(40px, 30px); }
+  }
+  @keyframes drift-b{
+    0%,100%{ transform: translate(0,0); }
+    50%{ transform: translate(-30px, -40px); }
+  }
+
+  .grid-overlay{
+    position:fixed;
+    inset:0;
+    z-index:0;
+    pointer-events:none;
+    background-image:
+      linear-gradient(rgba(57,255,142,0.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(57,255,142,0.035) 1px, transparent 1px);
+    background-size: 44px 44px;
+    mask-image: radial-gradient(ellipse at center, black 0%, transparent 72%);
+  }
+
+  /* ---------- декоративные линии-уголки ---------- */
+
+  .corner{
+    position:fixed;
+    width:74px;
+    height:74px;
+    z-index:1;
+    opacity:0.55;
+    pointer-events:none;
+  }
+  .corner svg{ width:100%; height:100%; }
+  .corner-tl{ top:26px; left:26px; }
+  .corner-tr{ top:26px; right:26px; transform: scaleX(-1); }
+  .corner-bl{ bottom:26px; left:26px; transform: scaleY(-1); }
+  .corner-br{ bottom:26px; right:26px; transform: scale(-1,-1); }
+
+  @media (max-width: 640px){
+    .corner{ width:46px; height:46px; }
+    .corner-tl,.corner-tr{ top:14px; }
+    .corner-bl,.corner-br{ bottom:14px; }
+    .corner-tl,.corner-bl{ left:14px; }
+    .corner-tr,.corner-br{ right:14px; }
+  }
+
+  /* ---------- главный контейнер ---------- */
+
+  .stage{
+    position:relative;
+    z-index:2;
+    width:100%;
+    max-width:560px;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    text-align:center;
+    animation: rise 1s cubic-bezier(.16,.9,.3,1) both;
+  }
+
+  @keyframes rise{
+    from{ opacity:0; transform: translateY(26px); }
+    to{ opacity:1; transform: translateY(0); }
+  }
+
+  .eyebrow{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    margin-bottom:22px;
+    opacity:0;
+    animation: fade-in 0.8s ease 0.15s forwards;
+  }
+  .eyebrow-line{
+    width:34px; height:1px;
+    background: linear-gradient(90deg, transparent, var(--green));
+  }
+  .eyebrow-line.right{ background: linear-gradient(90deg, var(--green), transparent); }
+  .eyebrow span{
+    font-size:12px;
+    letter-spacing:4px;
+    color: var(--green);
+    text-transform:uppercase;
+    font-weight:600;
+  }
+
+  @keyframes fade-in{ to{ opacity:1; } }
+
+  .title{
+    font-size: clamp(32px, 6vw, 54px);
+    font-weight:800;
+    letter-spacing:2px;
+    margin:0 0 16px 0;
+    line-height:1.1;
+    background: linear-gradient(180deg, #ffffff 0%, #cfeee0 55%, var(--green) 130%);
+    -webkit-background-clip:text;
+    background-clip:text;
+    color:transparent;
+    text-shadow: 0 0 40px rgba(57,255,142,0.25);
+    opacity:0;
+    animation: fade-in 0.9s ease 0.25s forwards;
+  }
+
+  .subtitle{
+    color: var(--muted);
+    font-size:15px;
+    max-width:380px;
+    line-height:1.6;
+    margin: 0 0 40px 0;
+    opacity:0;
+    animation: fade-in 0.9s ease 0.4s forwards;
+  }
+
+  /* ---------- кнопка получения ---------- */
+
+  .action-wrap{
+    position:relative;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    width:220px;
+    height:220px;
+    margin-bottom:8px;
+    opacity:0;
+    animation: fade-in 0.9s ease 0.55s forwards;
+  }
+
+  .ring{
+    position:absolute;
+    inset:0;
+    border-radius:50%;
+    border:1px dashed rgba(57,255,142,0.28);
+    animation: spin 26s linear infinite;
+  }
+  .ring.ring-2{
+    inset:16px;
+    border-color: rgba(57,255,142,0.16);
+    animation-duration: 34s;
+    animation-direction: reverse;
+  }
+  @keyframes spin{ to{ transform: rotate(360deg); } }
+
+  .tick{
+    position:absolute;
+    top:50%; left:50%;
+    width:2px; height:8px;
+    background: rgba(57,255,142,0.5);
+    transform-origin: 0 110px;
+  }
+
+  .key-btn{
+    position:relative;
+    width:150px;
+    height:150px;
+    border-radius:50%;
+    border:1px solid var(--panel-border);
+    background:
+      radial-gradient(circle at 50% 35%, rgba(57,255,142,0.16), rgba(6,12,10,0.9) 70%);
+    color: var(--text);
+    font-size:14px;
+    font-weight:700;
+    letter-spacing:2px;
+    cursor:pointer;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    flex-direction:column;
+    gap:10px;
+    box-shadow:
+      0 0 0 rgba(57,255,142,0),
+      inset 0 0 30px rgba(57,255,142,0.05);
+    transition: transform 0.25s ease, box-shadow 0.35s ease, border-color 0.35s ease;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .key-btn:hover{
+    border-color: rgba(57,255,142,0.6);
+    box-shadow:
+      0 0 30px rgba(57,255,142,0.35),
+      0 0 70px rgba(57,255,142,0.18),
+      inset 0 0 30px rgba(57,255,142,0.12);
+    transform: translateY(-2px);
+  }
+
+  .key-btn:active{
+    transform: translateY(0) scale(0.96);
+    box-shadow:
+      0 0 14px rgba(57,255,142,0.4),
+      inset 0 0 18px rgba(57,255,142,0.25);
+  }
+
+  .key-btn:disabled{
+    cursor:not-allowed;
+    opacity:0.4;
+    box-shadow:none;
+    transform:none;
+  }
+
+  .key-btn svg{
+    width:30px;
+    height:30px;
+    stroke: var(--green);
+    filter: drop-shadow(0 0 6px rgba(57,255,142,0.6));
+    transition: transform 0.35s ease;
+  }
+  .key-btn:hover svg{ transform: rotate(-18deg); }
+
+  .key-btn .label{
+    text-transform:uppercase;
+  }
+
+  /* пульс при нажатии */
+  .pulse{
+    position:absolute;
+    inset:0;
+    border-radius:50%;
+    border:1px solid var(--green);
+    opacity:0;
+    pointer-events:none;
+  }
+  .pulse.run{
+    animation: pulse-out 0.7s ease-out;
+  }
+  @keyframes pulse-out{
+    0%{ opacity:0.7; transform: scale(0.9); }
+    100%{ opacity:0; transform: scale(1.6); }
+  }
+
+  .hint{
+    margin-top:26px;
+    font-size:12px;
+    color: var(--muted);
+    letter-spacing:1px;
+    min-height:16px;
+  }
+
+  /* ---------- блок с ключом ---------- */
+
+  .key-panel{
+    width:100%;
+    max-width:420px;
+    margin-top:34px;
+    padding:26px 24px;
+    border-radius:18px;
+    background: var(--panel);
+    border:1px solid var(--panel-border);
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    box-shadow:
+      0 20px 60px rgba(0,0,0,0.45),
+      0 0 40px rgba(57,255,142,0.08),
+      inset 0 1px 0 rgba(255,255,255,0.04);
+    display:none;
+    text-align:left;
+  }
+
+  .key-panel.show{
+    display:block;
+    animation: panel-in 0.55s cubic-bezier(.2,.9,.2,1) both;
+  }
+
+  @keyframes panel-in{
+    from{ opacity:0; transform: translateY(16px) scale(0.98); }
+    to{ opacity:1; transform: translateY(0) scale(1); }
+  }
+
+  .key-panel-head{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    margin-bottom:14px;
+  }
+  .dot{
+    width:8px; height:8px;
+    border-radius:50%;
+    background: var(--green);
+    box-shadow: 0 0 10px var(--green);
+    animation: blink 1.6s ease-in-out infinite;
+  }
+  @keyframes blink{
+    0%,100%{ opacity:1; }
+    50%{ opacity:0.35; }
+  }
+  .key-panel-head span{
+    font-size:11px;
+    letter-spacing:3px;
+    text-transform:uppercase;
+    color: var(--muted);
+  }
+
+  .key-value{
+    font-family: 'Consolas', 'SFMono-Regular', Menlo, monospace;
+    font-size: clamp(16px, 4vw, 20px);
+    letter-spacing:1px;
+    color: var(--green);
+    background: rgba(57,255,142,0.06);
+    border:1px solid rgba(57,255,142,0.25);
+    border-radius:10px;
+    padding:16px 14px;
+    word-break: break-all;
+    text-align:center;
+    text-shadow: 0 0 18px rgba(57,255,142,0.45);
+    user-select: all;
+  }
+
+  .copy-btn{
+    width:100%;
+    margin-top:16px;
+    padding:13px 16px;
+    border-radius:10px;
+    border:1px solid rgba(57,255,142,0.35);
+    background: rgba(57,255,142,0.08);
+    color: var(--green);
+    font-size:13px;
+    font-weight:700;
+    letter-spacing:2px;
+    text-transform:uppercase;
+    cursor:pointer;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:10px;
+    transition: background 0.25s ease, box-shadow 0.25s ease, transform 0.15s ease;
+  }
+  .copy-btn:hover{
+    background: rgba(57,255,142,0.16);
+    box-shadow: 0 0 24px rgba(57,255,142,0.25);
+  }
+  .copy-btn:active{ transform: scale(0.97); }
+  .copy-btn svg{ width:16px; height:16px; stroke: var(--green); }
+
+  .remaining{
+    margin-top:14px;
+    font-size:11px;
+    letter-spacing:1.5px;
+    color: var(--muted);
+    text-align:center;
+  }
+  .remaining b{ color: var(--green); font-weight:700; }
+
+  /* состояние "ключи закончились" */
+  .empty-state{
+    color: var(--danger);
+    text-shadow: 0 0 16px rgba(255,95,107,0.4);
+  }
+
+  /* ---------- уведомление ---------- */
+
+  .toast{
+    position:fixed;
+    left:50%;
+    bottom:34px;
+    transform: translate(-50%, 20px);
+    z-index:10;
+    background: rgba(9,16,14,0.92);
+    border:1px solid rgba(57,255,142,0.4);
+    color: var(--text);
+    padding:13px 22px;
+    border-radius:12px;
+    font-size:13px;
+    letter-spacing:1px;
+    display:flex;
+    align-items:center;
+    gap:10px;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.5), 0 0 24px rgba(57,255,142,0.2);
+    opacity:0;
+    pointer-events:none;
+    transition: opacity 0.35s ease, transform 0.35s ease;
+  }
+  .toast.show{
+    opacity:1;
+    transform: translate(-50%, 0);
+  }
+  .toast svg{ width:16px; height:16px; stroke: var(--green); flex-shrink:0; }
+
+  ::selection{
+    background: rgba(57,255,142,0.3);
+    color: #fff;
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    *{ animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+  }
+
+  @media (max-width: 480px){
+    .action-wrap{ width:190px; height:190px; }
+    .key-btn{ width:130px; height:130px; }
+  }
+</style>
+</head>
+<body>
+
+  <canvas id="bg-canvas"></canvas>
+  <div class="glow glow-a"></div>
+  <div class="glow glow-b"></div>
+  <div class="grid-overlay"></div>
+
+  <div class="corner corner-tl"><svg viewBox="0 0 74 74" fill="none"><path d="M2 40V2H40" stroke="#39ff8e" stroke-width="1.2"/><circle cx="2" cy="2" r="2.5" fill="#39ff8e"/></svg></div>
+  <div class="corner corner-tr"><svg viewBox="0 0 74 74" fill="none"><path d="M2 40V2H40" stroke="#39ff8e" stroke-width="1.2"/><circle cx="2" cy="2" r="2.5" fill="#39ff8e"/></svg></div>
+  <div class="corner corner-bl"><svg viewBox="0 0 74 74" fill="none"><path d="M2 40V2H40" stroke="#39ff8e" stroke-width="1.2"/><circle cx="2" cy="2" r="2.5" fill="#39ff8e"/></svg></div>
+  <div class="corner corner-br"><svg viewBox="0 0 74 74" fill="none"><path d="M2 40V2H40" stroke="#39ff8e" stroke-width="1.2"/><circle cx="2" cy="2" r="2.5" fill="#39ff8e"/></svg></div>
+
+  <main class="stage">
+
+    <div class="eyebrow">
+      <div class="eyebrow-line"></div>
+      <span>Доступ к ключу</span>
+      <div class="eyebrow-line right"></div>
+    </div>
+
+    <h1 class="title">ПОЛУЧЕНИЕ КЛЮЧА</h1>
+    <p class="subtitle">Нажмите на кнопку ниже, чтобы получить доступный ключ.</p>
+
+    <div class="action-wrap">
+      <div class="ring"></div>
+      <div class="ring ring-2"></div>
+      <button class="key-btn" id="getKeyBtn" type="button">
+        <div class="pulse" id="pulse"></div>
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="8" cy="15" r="4.2"></circle>
+          <path d="M11 12l8.5-8.5"></path>
+          <path d="M16 6l2.5 2.5"></path>
+          <path d="M18.5 3.5L21 6"></path>
+        </svg>
+        <span class="label" id="btnLabel">Получить ключ</span>
+      </button>
+    </div>
+
+    <div class="hint" id="hint">10 ключей доступно в этой сессии</div>
+
+    <section class="key-panel" id="keyPanel">
+      <div class="key-panel-head">
+        <div class="dot"></div>
+        <span>Ваш ключ</span>
+      </div>
+      <div class="key-value" id="keyValue">— — — — — — — —</div>
+
+      <button class="copy-btn" id="copyBtn" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="8" y="8" width="12" height="12" rx="2"></rect>
+          <path d="M4 16V5a1 1 0 0 1 1-1h11"></path>
+        </svg>
+        Скопировать
+      </button>
+
+      <div class="remaining" id="remaining"></div>
+    </section>
+
+  </main>
+
+  <div class="toast" id="toast">
+    <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M20 6L9 17l-5-5"></path>
+    </svg>
+    <span id="toastText">Ключ скопирован</span>
+  </div>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ---------- фон: частицы ---------- */
+
+  var canvas = document.getElementById('bg-canvas');
+  var ctx = canvas.getContext('2d');
+  var particles = [];
+  var W, H;
+  var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function resize(){
+    W = canvas.width = window.innerWidth;
+    H = canvas.height = window.innerHeight;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  function initParticles(){
+    var count = Math.min(90, Math.floor((W * H) / 18000));
+    particles = [];
+    for(var i=0;i<count;i++){
+      particles.push({
+        x: Math.random()*W,
+        y: Math.random()*H,
+        vx: (Math.random()-0.5)*0.25,
+        vy: (Math.random()-0.5)*0.25,
+        r: Math.random()*1.6 + 0.4,
+        a: Math.random()*0.5 + 0.15
+      });
+    }
+  }
+  initParticles();
+  window.addEventListener('resize', initParticles);
+
+  function drawFrame(){
+    ctx.clearRect(0,0,W,H);
+    var linkDist = 130;
+
+    for(var i=0;i<particles.length;i++){
+      var p = particles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      if(p.x < 0) p.x = W; if(p.x > W) p.x = 0;
+      if(p.y < 0) p.y = H; if(p.y > H) p.y = 0;
+
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI*2);
+      ctx.fillStyle = 'rgba(57,255,142,' + p.a + ')';
+      ctx.fill();
+    }
+
+    for(var a=0; a<particles.length; a++){
+      for(var b=a+1; b<particles.length; b++){
+        var dx = particles[a].x - particles[b].x;
+        var dy = particles[a].y - particles[b].y;
+        var dist = Math.sqrt(dx*dx + dy*dy);
+        if(dist < linkDist){
+          ctx.beginPath();
+          ctx.moveTo(particles[a].x, particles[a].y);
+          ctx.lineTo(particles[b].x, particles[b].y);
+          ctx.strokeStyle = 'rgba(57,255,142,' + (0.12 * (1 - dist/linkDist)) + ')';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+      }
+    }
+
+    if(!reduceMotion){
+      requestAnimationFrame(drawFrame);
+    }
+  }
+  drawFrame();
+
+  /* ---------- логика ключей ---------- */
+
+  var ALL_KEYS = [
+    "SHERLOCK-7F3K2A-9X4M",
+    "SHERLOCK-4B8R1E-2W6P",
+    "SHERLOCK-9C5T7H-3N0L",
+    "SHERLOCK-2D6U8J-5M1Q",
+    "SHERLOCK-8E3P0L-7X4R",
+    "SHERLOCK-5F9N2C-1B6K",
+    "SHERLOCK-1G7M4V-9W3S",
+    "SHERLOCK-3H8Q5Z-2E0A",
+    "SHERLOCK-6I2R9L-4P1N",
+    "SHERLOCK-0J4K6Y-8C3M"
+  ];
+
+  var availableKeys = ALL_KEYS.slice();
+  var totalCount = ALL_KEYS.length;
+
+  var btn = document.getElementById('getKeyBtn');
+  var btnLabel = document.getElementById('btnLabel');
+  var pulse = document.getElementById('pulse');
+  var hint = document.getElementById('hint');
+  var panel = document.getElementById('keyPanel');
+  var keyValue = document.getElementById('keyValue');
+  var copyBtn = document.getElementById('copyBtn');
+  var remaining = document.getElementById('remaining');
+  var toast = document.getElementById('toast');
+  var toastText = document.getElementById('toastText');
+
+  var currentKey = null;
+  var toastTimer = null;
+
+  function updateRemainingText(){
+    remaining.innerHTML = 'Осталось ключей: <b>' + availableKeys.length + '</b> из ' + totalCount;
+  }
+
+  function showToast(text){
+    toastText.textContent = text;
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){
+      toast.classList.remove('show');
+    }, 2200);
+  }
+
+  function pickRandomKey(){
+    var index = Math.floor(Math.random() * availableKeys.length);
+    var key = availableKeys[index];
+    availableKeys.splice(index, 1);
+    return key;
+  }
+
+  btn.addEventListener('click', function(){
+    if(btn.disabled) return;
+
+    pulse.classList.remove('run');
+    void pulse.offsetWidth;
+    pulse.classList.add('run');
+
+    if(availableKeys.length === 0){
+      finishAllUsed();
+      return;
+    }
+
+    currentKey = pickRandomKey();
+    keyValue.textContent = currentKey;
+
+    panel.classList.remove('show');
+    void panel.offsetWidth;
+    panel.classList.add('show');
+
+    hint.textContent = 'Ключ сгенерирован для текущей сессии';
+    updateRemainingText();
+
+    if(availableKeys.length === 0){
+      setTimeout(function(){
+        btnLabel.textContent = 'Ключи закончились';
+        btn.disabled = true;
+        hint.innerHTML = '<span class="empty-state">Доступные ключи закончились</span>';
+      }, 200);
+    }
+  });
+
+  function finishAllUsed(){
+    btnLabel.textContent = 'Ключи закончились';
+    btn.disabled = true;
+    hint.innerHTML = '<span class="empty-state">Доступные ключи закончились</span>';
+  }
+
+  copyBtn.addEventListener('click', function(){
+    if(!currentKey) return;
+
+    function done(){
+      showToast('Ключ скопирован');
+    }
+
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(currentKey).then(done).catch(function(){
+        fallbackCopy(currentKey);
+        done();
+      });
+    } else {
+      fallbackCopy(currentKey);
+      done();
+    }
+  });
+
+  function fallbackCopy(text){
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    try{ document.execCommand('copy'); }catch(e){}
+    document.body.removeChild(ta);
+  }
+
+  updateRemainingText();
+})();
+</script>
+
+</body>
+</html>
